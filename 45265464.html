@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Чек банка</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; font-family: Arial, sans-serif; -webkit-tap-highlight-color: transparent; }
+  body { background:#111; display:flex; justify-content:center; align-items:center; height:100vh; overflow:hidden; }
+
+  #receipt {
+    background:#fff; width:340px; padding:25px; border-radius:12px;
+    box-shadow:0 8px 25px rgba(0,0,0,0.5); text-align:center;
+    transition:transform 0.3s;
+    position:relative; z-index:10;
+  }
+  #receipt h2 { color:#2e7d32; margin-bottom:15px; }
+  #receipt .row { display:flex; justify-content:space-between; padding:7px 0; border-bottom:1px dashed #ccc; font-size:15px; }
+  #receipt .row:last-of-type { border-bottom:none; }
+  #receipt .amount { font-size:22px; font-weight:bold; color:#000; }
+  #receipt .status { color:#2e7d32; font-weight:bold; }
+
+  .buttons { display:flex; gap:12px; margin-top:20px; }
+  .buttons button {
+    flex:1; padding:16px; border:none; border-radius:8px; font-size:16px;
+    cursor:pointer; color:#fff; transition:transform .15s, background .2s;
+    -webkit-appearance:none; appearance:none;
+    touch-action:manipulation;
+  }
+  #continueBtn { background:#2e7d32; }
+  #continueBtn:active { background:#1b5e20; transform:scale(0.95); }
+  #cancelBtn { background:#c62828; }
+  #cancelBtn:active { background:#8e0000; transform:scale(0.95); }
+
+  #wrongMsg { display:none; margin-top:15px; color:#c62828; font-weight:bold; font-size:18px; }
+
+  #hackScreen { position:fixed; inset:0; background:#000; display:none; overflow:hidden; z-index:100; }
+  #hackScreen.flash { animation:flashBg .08s infinite; }
+  @keyframes flashBg { 0% { background:#000; } 50% { background:#ff0000; } 100% { background:#000; } }
+
+  .sign {
+    position:absolute; left:50%; top:40%; transform:translate(-50%,-50%);
+    font-size:80px; font-weight:900; color:#ff0000;
+    text-shadow:0 0 25px #ff0000, 0 0 50px #ff0000;
+    letter-spacing:4px; white-space:nowrap;
+    animation:pulse .25s infinite alternate;
+    user-select:none; pointer-events:none;
+  }
+  @keyframes pulse {
+    from { transform:translate(-50%,-50%) scale(1); }
+    to { transform:translate(-50%,-50%) scale(1.35); }
+  }
+
+  #passwordBox {
+    display:none; position:absolute; top:50%; left:50%;
+    transform:translate(-50%,-50%);
+    background:rgba(0,0,0,0.9); padding:30px; border-radius:14px;
+    text-align:center; z-index:50; border:2px solid #ff0000;
+    box-shadow:0 0 30px #ff0000;
+    width:280px;
+  }
+  #passwordBox input {
+    padding:12px; font-size:16px; border-radius:8px; border:none;
+    outline:none; width:100%; text-align:center;
+    -webkit-appearance:none; appearance:none;
+  }
+  #passwordBox button {
+    margin-top:14px; padding:14px 30px; font-size:16px; border:none;
+    border-radius:8px; background:#ff0000; color:#fff; cursor:pointer;
+    display:block; width:100%; -webkit-appearance:none; appearance:none;
+    touch-action:manipulation;
+  }
+  #passwordBox button:active { background:#b71c1c; }
+  #errorMsg { color:#ff0000; margin-top:15px; font-size:18px; font-weight:bold; }
+
+  #appleScreen {
+    position:fixed; inset:0; background:#000; display:none;
+    justify-content:center; align-items:center; z-index:200;
+  }
+  #appleScreen svg { width:120px; height:120px; fill:#fff; animation:fade 1s ease; }
+  @keyframes fade { from { opacity:0; transform:scale(0.5); } to { opacity:1; transform:scale(1); } }
+</style>
+</head>
+<body>
+
+  <div id="receipt">
+    <h2>🏦 Чек банка</h2>
+    <div class="row"><span>Сумма:</span><span class="amount">1250 ₽</span></div>
+    <div class="row"><span>Получатель:</span><span>Пользователь •••• ••••</span></div>
+    <div class="row"><span>Способ оплаты:</span><span>Устройство: iPhone 11</span></div>
+    <div class="row"><span>Дата:</span><span id="dateCell">—</span></div>
+    <div class="row"><span>Статус:</span><span class="status">Выполнено</span></div>
+    <div class="buttons">
+      <button id="continueBtn">Продолжить</button>
+      <button id="cancelBtn">Отменить</button>
+    </div>
+    <div id="wrongMsg">Неверно!</div>
+  </div>
+
+  <div id="hackScreen">
+    <div class="sign" id="sign">ВЗЛОМ</div>
+    <div id="passwordBox">
+      <input type="password" id="pwdInput" placeholder="Введите пароль" inputmode="text" autocomplete="off">
+      <button id="pwdBtn">ОК</button>
+      <div id="errorMsg"></div>
+    </div>
+  </div>
+
+  <div id="appleScreen">
+    <svg viewBox="0 0 384 512">
+      <path d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"/>
+    </svg>
+  </div>
+
+<script>
+  // === Автоматическая сегодняшняя дата в формате ДД.ММ.ГГ ===
+  (function setTodayDate() {
+    const d = new Date();
+    const day = String(d.getDate()).padStart(2, '0');
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const year = String(d.getFullYear()).slice(-2);
+    document.getElementById('dateCell').textContent = day + '.' + month + '.' + year;
+  })();
+
+  const receipt = document.getElementById('receipt');
+  const hackScreen = document.getElementById('hackScreen');
+  const sign = document.getElementById('sign');
+  const passwordBox = document.getElementById('passwordBox');
+  const pwdInput = document.getElementById('pwdInput');
+  const pwdBtn = document.getElementById('pwdBtn');
+  const errorMsg = document.getElementById('errorMsg');
+  const appleScreen = document.getElementById('appleScreen');
+  const continueBtn = document.getElementById('continueBtn');
+  const cancelBtn = document.getElementById('cancelBtn');
+  const wrongMsg = document.getElementById('wrongMsg');
+
+  let sirenInterval = null;
+  let spinInterval = null;
+  let audioCtx = null;
+  let osc1 = null, osc2 = null, gainNode = null;
+
+  // === Звук ===
+  function getAudioCtx() {
+    if (!audioCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new Ctx();
+    }
+    return audioCtx;
+  }
+
+  function unlockAudio() {
+    const ctx = getAudioCtx();
+    if (ctx.state === 'suspended') ctx.resume();
+    const buffer = ctx.createBuffer(1, 1, 22050);
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(ctx.destination);
+    source.start(0);
+  }
+
+  function startSiren() {
+    const ctx = getAudioCtx();
+    if (ctx.state === 'suspended') ctx.resume();
+
+    osc1 = ctx.createOscillator();
+    osc1.type = 'sawtooth';
+    osc1.frequency.value = 900;
+
+    osc2 = ctx.createOscillator();
+    osc2.type = 'square';
+    osc2.frequency.value = 450;
+
+    gainNode = ctx.createGain();
+    gainNode.gain.value = 1.0;
+
+    osc1.connect(gainNode);
+    osc2.connect(gainNode);
+    gainNode.connect(ctx.destination);
+
+    osc1.start();
+    osc2.start();
+
+    let up = true;
+    sirenInterval = setInterval(() => {
+      const f = up ? 1600 : 350;
+      osc1.frequency.setValueAtTime(f, ctx.currentTime);
+      osc2.frequency.setValueAtTime(f / 2, ctx.currentTime);
+      up = !up;
+    }, 200);
+  }
+
+  function stopSiren() {
+    if (sirenInterval) clearInterval(sirenInterval);
+    try { if (osc1) osc1.stop(); } catch(e){}
+    try { if (osc2) osc2.stop(); } catch(e){}
+  }
+
+  // === Анимация чека ===
+  function animateReceiptIn() {
+    let rotY = 0;
+    let scale = 1;
+    let step = 0;
+    const maxSteps = 30;
+
+    spinInterval = setInterval(() => {
+      step++;
+      rotY += 60;
+      scale += 0.15;
+      receipt.style.transform = `rotateY(${rotY}deg) rotateX(${Math.sin(step)*10}deg) scale(${scale})`;
+
+      if (step >= maxSteps) {
+        clearInterval(spinInterval);
+        receipt.style.transition = 'transform 0.6s, width 0.6s, height 0.6s, border-radius 0.6s';
+        receipt.style.transform = 'rotateY(0deg) rotateX(0deg) scale(1)';
+        receipt.style.width = '100vw';
+        receipt.style.height = '100vh';
+        receipt.style.borderRadius = '0';
+        receipt.style.display = 'flex';
+        receipt.style.flexDirection = 'column';
+        receipt.style.justifyContent = 'center';
+        receipt.style.alignItems = 'center';
+        receipt.style.padding = '40px';
+      }
+    }, 60);
+  }
+
+  animateReceiptIn();
+
+  // === Кнопка "Продолжить" → Неверно! ===
+  continueBtn.addEventListener('click', () => {
+    unlockAudio();
+    wrongMsg.style.display = 'block';
+    setTimeout(() => { wrongMsg.style.display = 'none'; }, 1500);
+  });
+
+  // === Кнопка "Отменить" → моргание + сирена → взлом ===
+  cancelBtn.addEventListener('click', () => {
+    unlockAudio();
+    startSiren();
+
+    receipt.style.display = 'none';
+    hackScreen.style.display = 'block';
+    hackScreen.classList.add('flash');
+
+    setTimeout(() => {
+      hackScreen.classList.remove('flash');
+      passwordBox.style.display = 'block';
+    }, 2500);
+  });
+
+  // === Ввод пароля ===
+  pwdBtn.addEventListener('click', () => {
+    const val = pwdInput.value.trim();
+    if (val === '') {
+      errorMsg.textContent = 'Введите пароль!';
+      return;
+    }
+    errorMsg.textContent = '❌ Пароль неверный!';
+    pwdInput.value = '';
+
+    setTimeout(() => {
+      stopSiren();
+      hackScreen.style.display = 'none';
+      appleScreen.style.display = 'flex';
+
+      setTimeout(() => {
+        appleScreen.style.transition = 'opacity 1s';
+        appleScreen.style.opacity = '0';
+        setTimeout(() => {
+          appleScreen.style.display = 'none';
+          document.body.style.background = '#000';
+        }, 1000);
+      }, 3000);
+    }, 1500);
+  });
+</script>
+</body>
+</html>
